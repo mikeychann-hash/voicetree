@@ -13,6 +13,9 @@ import json
 import time
 from typing import Any
 
+# Lock for thread-safe access to shared buffer state
+_buffer_lock: asyncio.Lock  # initialized in startup_event (asyncio.Lock needs a running loop)
+
 from backend.sse.event_emitter import SSEEventEmitter, SSEEventType
 from backend.sse.context import set_emitter
 
@@ -151,16 +154,18 @@ async def buffer_processing_loop():
                     continue
 
                 if len(simple_buffer) > 0:
-                    text_to_send = simple_buffer # IMPORTANT FOR NO ASYNC RACE CONDITIONS
-                    simple_buffer = ""
-
-                    if force_flush_next_processing_iteration:
-                        logger.info(f"Forcing (forced) {len(simple_buffer)} chars from simple_buffer to buffer_manager")
-                        await loop.run_in_executor(executor, run_llm_in_thread, text_to_send, True)
+                    async with _buffer_lock:
+                        text_to_send = simple_buffer
+                        simple_buffer = ""
+                        force_flush = force_flush_next_processing_iteration
                         force_flush_next_processing_iteration = False
 
+                    if force_flush:
+                        logger.info(f"Forcing (forced) {len(text_to_send)} chars from simple_buffer to buffer_manager")
+                        await loop.run_in_executor(executor, run_llm_in_thread, text_to_send, True)
+
                     else:
-                        logger.info(f"Moving {len(simple_buffer)} chars from simple_buffer to buffer_manager")
+                        logger.info(f"Moving {len(text_to_send)} chars from simple_buffer to buffer_manager")
                         await loop.run_in_executor(executor, run_llm_in_thread, text_to_send, False)
                         last_text_received_time = time.time() # set time so we don't double execute immediately
 
@@ -194,17 +199,19 @@ async def buffer_processing_loop():
 @app.on_event("startup")
 async def startup_event():
     """Start the background buffer processing loop"""
+    global _buffer_lock
+    _buffer_lock = asyncio.Lock()
     asyncio.create_task(buffer_processing_loop())
     logger.info("Voicetree server started with background processing")
     print("Voicetree server started - background processing loop is running")
 
 
-# Add CORS middleware for web frontend
+# Add CORS middleware - restricted to localhost origins (Electron renderer)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify exact origins
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173", "http://127.0.0.1:3000", "app://.", "file://"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -268,8 +275,16 @@ async def send_text(request: TextRequest):
         logger.info(f"[RECEIVED]{force_flag} Text ({len(request.text)} chars): '{text_preview}'")
         print(f"[API] Received text ({len(request.text)} chars){force_flag}: '{text_preview}'")
 
-        # Add to buffer
-        simple_buffer += request.text
+        # Add to buffer (protected by lock for safe concurrent access with processing loop)
+        async with _buffer_lock:
+            simple_buffer += request.text
+
+            # Set force flush flag if requested (for Enter key submissions)
+            if request.force_flush:
+                force_flush_next_processing_iteration = True
+                logger.info("[FORCE_FLUSH] Flag set - buffer will be processed immediately")
+
+            last_text_received_time = time.time()
 
         # Idle - auto-sync: reload markdown files from disk to pick up external changes
         # Only reload when BOTH buffers are empty to avoid losing unprocessed text
@@ -280,14 +295,6 @@ async def send_text(request: TextRequest):
                 time.time() - last_sync_time > AUTO_SYNC_INTERVAL_SECONDS):
             reload_next_processing_iteration = True
             last_sync_time = time.time()
-
-
-        # Set force flush flag if requested (for Enter key submissions)
-        if request.force_flush:
-            force_flush_next_processing_iteration = True
-            logger.info("[FORCE_FLUSH] Flag set - buffer will be processed immediately")
-
-        last_text_received_time = time.time()
 
         # we also buffer length based flushing deeper downstream
 
@@ -303,7 +310,7 @@ async def send_text(request: TextRequest):
         raise
     except Exception as e:
         logger.error(f"Error processing text: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Error processing text: {str(e)}")
+        raise HTTPException(status_code=500, detail="Internal server error while processing text")
 
 
 @app.get("/health")
@@ -389,7 +396,7 @@ async def load_directory(request: LoadDirectoryRequest):
         raise
     except Exception as e:
         logger.error(f"Error loading directory: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Error loading directory: {str(e)}")
+        raise HTTPException(status_code=500, detail="Internal server error while loading directory")
 
 
 @app.post("/ask")

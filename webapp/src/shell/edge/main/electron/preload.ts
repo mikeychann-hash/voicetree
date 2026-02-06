@@ -48,9 +48,17 @@ async function exposeElectronAPI(): Promise<void> {
             return () => ipcRenderer.off('watching-started', handler);
         },
 
-        // Remove event listeners (cleanup)
+        // Remove event listeners (cleanup) - restricted to known channels
         removeAllListeners: (channel) => {
-            ipcRenderer.removeAllListeners(channel);
+            const allowedChannels: string[] = [
+                'terminal:data', 'terminal:exit', 'backend-log',
+                'graph:stateChanged', 'graph:clear', 'watching-started'
+            ];
+            if (allowedChannels.includes(channel)) {
+                ipcRenderer.removeAllListeners(channel);
+            } else {
+                console.warn(`[Preload] Blocked removeAllListeners for unknown channel: ${channel}`);
+            }
         },
 
         // Terminal API
@@ -60,17 +68,23 @@ async function exposeElectronAPI(): Promise<void> {
             resize: (terminalId, cols, rows) => ipcRenderer.invoke('terminal:resize', terminalId, cols, rows),
             kill: (terminalId) => ipcRenderer.invoke('terminal:kill', terminalId),
             onData: (callback) => {
-                ipcRenderer.on('terminal:data', (_event, terminalId, data) => callback(terminalId, data));
+                const handler = (_event: Electron.IpcRendererEvent, terminalId: string, data: string): void => callback(terminalId, data);
+                ipcRenderer.on('terminal:data', handler);
+                return () => ipcRenderer.off('terminal:data', handler);
             },
             onExit: (callback) => {
-                ipcRenderer.on('terminal:exit', (_event, terminalId, code) => callback(terminalId, code));
+                const handler = (_event: Electron.IpcRendererEvent, terminalId: string, code: number): void => callback(terminalId, code);
+                ipcRenderer.on('terminal:exit', handler);
+                return () => ipcRenderer.off('terminal:exit', handler);
             }
         },
 
 
-        // Backend log streaming
+        // Backend log streaming (returns cleanup function)
         onBackendLog: (callback) => {
-            ipcRenderer.on('backend-log', (_event, log) => callback(log));
+            const handler = (_event: Electron.IpcRendererEvent, log: string): void => callback(log);
+            ipcRenderer.on('backend-log', handler);
+            return () => ipcRenderer.off('backend-log', handler);
         },
 
         // Functional graph API (Phase 3)
@@ -90,10 +104,8 @@ async function exposeElectronAPI(): Promise<void> {
             }
         },
 
-        // General IPC communication methods
-        invoke: (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args),
-        on: (channel: string, listener: (...args: unknown[]) => void) => ipcRenderer.on(channel, listener),
-        off: (channel: string, listener: (...args: unknown[]) => void) => ipcRenderer.off(channel, listener)
+        // NOTE: Generic invoke/on/off removed for security. Use typed mainAPI RPC pattern instead.
+        // See header comment for instructions on adding new IPC channels.
     }
 
     // Step 4: Expose the API to the renderer

@@ -72,8 +72,8 @@ export class RealTextToTreeServerManager implements ITextToTreeServerManager {
       debugLog(`PYTHONHOME: ${process.env.PYTHONHOME ?? 'NOT SET'}`);
       debugLog(`Total env vars count: ${Object.keys(process.env).length}`);
 
-      // Log all environment variables to file (not console to avoid clutter)
-      this.logStream.write(`Full environment:\n${JSON.stringify(process.env, null, 2)}\n`);
+      // Log environment variable count only (full dump removed to avoid leaking secrets)
+      this.logStream.write(`Environment variable count: ${Object.keys(process.env).length}\n`);
 
       // Get build configuration
       const config: BuildConfig = getBuildConfig();

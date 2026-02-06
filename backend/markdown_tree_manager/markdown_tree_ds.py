@@ -410,11 +410,9 @@ class MarkdownTree:
 
     def get_parent_id(self, node_id: int) -> Optional[int]:
         """Returns the parent ID of the given node, or None if it's the root."""
-        # assumes tree invariant
-        for parent_id, node in self.tree.items():
-            if node_id in node.children:
-                return parent_id
-        return None
+        if node_id not in self.tree:
+            return None
+        return self.tree[node_id].parent_id
 
 
     def get_neighbors(self, node_id: int, max_neighbours:int =30) -> list[dict[str, Any]]:

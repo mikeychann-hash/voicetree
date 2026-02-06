@@ -36,12 +36,12 @@ export interface ElectronAPI {
     write: (terminalId: string, data: string) => Promise<{ success: boolean; error?: string }>;
     resize: (terminalId: string, cols: number, rows: number) => Promise<{ success: boolean; error?: string }>;
     kill: (terminalId: string) => Promise<{ success: boolean; error?: string }>;
-    onData: (callback: (terminalId: string, data: string) => void) => void;
-    onExit: (callback: (terminalId: string, code: number) => void) => void;
+    onData: (callback: (terminalId: string, data: string) => void) => () => void;
+    onExit: (callback: (terminalId: string, code: number) => void) => () => void;
   };
 
   // Backend log streaming
-  onBackendLog: (callback: (log: string) => void) => void;
+  onBackendLog: (callback: (log: string) => void) => () => void;
 
   // Functional graph API - event listeners only
   graph: {
@@ -52,10 +52,7 @@ export interface ElectronAPI {
     onGraphClear: (callback: () => void) => () => void;
   };
 
-  // General IPC communication methods
-  invoke(channel: string, ...args: unknown[]): Promise<unknown>;
-  on(channel: string, listener: (...args: unknown[]) => void): void;
-  off(channel: string, listener: (...args: unknown[]) => void): void;
+  // NOTE: Generic invoke/on/off removed for security. Use typed mainAPI RPC pattern instead.
 }
 
 // Extend the Window interface to include all global properties

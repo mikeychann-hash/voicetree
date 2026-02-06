@@ -131,8 +131,6 @@ class EmbeddingManager:
         top_k: int = 10,
         filter_dict: Optional[dict[str, Any]] = None
     ) -> List[int]:
-
-        logger.info(f" [VECTOR SEARCH] Embedding manager search for {query}")
         """
         Search for similar nodes using vector similarity.
 
@@ -144,6 +142,7 @@ class EmbeddingManager:
         Returns:
             List of node IDs ordered by relevance
         """
+        logger.info(f" [VECTOR SEARCH] Embedding manager search for {query}")
         if not self.enabled or not self.vector_store:
             logger.warning("Embeddings not enabled, cannot perform search")
             return []

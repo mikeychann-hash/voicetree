@@ -81,9 +81,8 @@ class TextBufferManager:
         return ""
 
     def flushCompletelyProcessedText(self, text: str) -> str:
-        logging.info(f"current buffer before flushing: {self._buffer}")
-
         """Remove processed text from buffer and return remaining contents"""
+        logging.info(f"current buffer before flushing: {self._buffer}")
         if not text:
             logging.debug("No completed text to flush")
             return self._buffer

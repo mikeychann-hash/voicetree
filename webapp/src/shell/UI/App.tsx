@@ -143,9 +143,10 @@ function App(): JSX.Element {
     useEffect(() => {
         if (!window.electronAPI?.onBackendLog) return;
 
-        window.electronAPI.onBackendLog((_log: string) => {
+        const cleanup: () => void = window.electronAPI.onBackendLog((_log: string) => {
             //console.log('[Backend]', _log);
         });
+        return cleanup;
     }, []);
 
     // Initialize VoiceTreeGraphView when container is ready and in graph view

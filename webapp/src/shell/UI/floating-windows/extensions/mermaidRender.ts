@@ -12,7 +12,7 @@ async function getMermaid(): Promise<typeof import('mermaid')['default']> {
         mermaidModule.default.initialize({
             startOnLoad: false,
             theme: 'default',
-            securityLevel: 'loose',
+            securityLevel: 'strict',
             suppressErrorRendering: true,
         });
     }
@@ -48,9 +48,15 @@ class MermaidBlockWidget extends WidgetType {
             this.rendered = result.svg;
         } catch (error) {
             console.error('Mermaid rendering error:', error);
+            const errorText: string = error instanceof Error ? error.message : 'Unknown error';
+            // Sanitize error message to prevent XSS via innerHTML
+            const sanitized: string = errorText.replace(/[<>&"']/g, (c) => {
+                const entities: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' };
+                return entities[c] ?? c;
+            });
             this.rendered = `<div style="color: red; padding: 10px;">
         <strong>Mermaid rendering error:</strong><br/>
-        ${error instanceof Error ? error.message : 'Unknown error'}
+        ${sanitized}
       </div>`;
         }
     }

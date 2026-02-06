@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import '@/shell/UI/sse-status-panel/status-panel.css'
 import App from '@/shell/UI/App'
+import { ErrorBoundary } from '@/shell/UI/ErrorBoundary'
 import posthog from 'posthog-js'
 import { setupUIRpcHandler } from '@/shell/edge/UI-edge/ui-rpc-handler'
 import type { VTSettings } from '@/pure/settings'
@@ -53,5 +54,7 @@ setupUIRpcHandler();
 
 // Render app immediately - backend connection will be initialized lazily when needed
 createRoot(document.getElementById('root')!).render(
-    <App/>
+    <ErrorBoundary>
+        <App/>
+    </ErrorBoundary>
 );

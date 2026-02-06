@@ -3,8 +3,9 @@
  * Used by the image viewer to display images without relying on file:// protocol.
  */
 
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, realpathSync } from 'node:fs'
 import { extname } from 'node:path'
+import { getVaultPaths } from '@/shell/edge/main/graph/watch_folder/vault-allowlist'
 
 /**
  * Maps file extensions to MIME types for common image formats.
@@ -30,16 +31,25 @@ function getMimeType(filePath: string): string {
  * @param filePath - Absolute path to the image file
  * @returns Data URL string (e.g., "data:image/png;base64,...") or null if file doesn't exist
  */
-export function readImageAsDataUrl(filePath: string): string | null {
+export async function readImageAsDataUrl(filePath: string): Promise<string | null> {
   if (!existsSync(filePath)) {
     console.warn(`[readImageAsDataUrl] File not found: ${filePath}`)
     return null
   }
 
+  // Validate path is within an allowed vault directory
+  const resolvedPath: string = realpathSync(filePath)
+  const vaultPaths: readonly string[] = await getVaultPaths()
+  const isAllowed: boolean = vaultPaths.some((vp: string) => resolvedPath.startsWith(vp))
+  if (!isAllowed) {
+    console.warn(`[readImageAsDataUrl] Path outside vault directories: ${filePath}`)
+    return null
+  }
+
   try {
-    const buffer: Buffer = readFileSync(filePath)
+    const buffer: Buffer = readFileSync(resolvedPath)
     const base64: string = buffer.toString('base64')
-    const mimeType: string = getMimeType(filePath)
+    const mimeType: string = getMimeType(resolvedPath)
     return `data:${mimeType};base64,${base64}`
   } catch (error) {
     console.error(`[readImageAsDataUrl] Error reading file: ${filePath}`, error)

@@ -5,8 +5,9 @@
 
 import { clipboard } from 'electron'
 import type { NativeImage } from 'electron'
-import { writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { writeFileSync, realpathSync, existsSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { getVaultPaths } from '@/shell/edge/main/graph/watch_folder/vault-allowlist'
 
 /**
  * Saves the current clipboard image to disk as a sibling to the given markdown file.
@@ -14,10 +15,21 @@ import { dirname, join } from 'node:path'
  * @param markdownNodeId - Path to the markdown file (used to derive save folder)
  * @returns The relative filename (e.g., "pasted-1705123456789.png") or null if no image in clipboard
  */
-export function saveClipboardImage(markdownNodeId: string): string | null {
+export async function saveClipboardImage(markdownNodeId: string): Promise<string | null> {
   const image: NativeImage = clipboard.readImage()
 
   if (image.isEmpty()) {
+    return null
+  }
+
+  const folder: string = dirname(markdownNodeId)
+
+  // Validate target folder is within an allowed vault directory
+  const resolvedFolder: string = existsSync(folder) ? realpathSync(folder) : resolve(folder)
+  const vaultPaths: readonly string[] = await getVaultPaths()
+  const isAllowed: boolean = vaultPaths.some((vp: string) => resolvedFolder.startsWith(vp))
+  if (!isAllowed) {
+    console.warn(`[saveClipboardImage] Path outside vault directories: ${folder}`)
     return null
   }
 
@@ -25,8 +37,7 @@ export function saveClipboardImage(markdownNodeId: string): string | null {
   const timestamp: number = Date.now()
   const filename: string = `pasted-${timestamp}.png`
 
-  const folder: string = dirname(markdownNodeId)
-  const fullPath: string = join(folder, filename)
+  const fullPath: string = join(resolvedFolder, filename)
 
   writeFileSync(fullPath, pngBuffer)
 

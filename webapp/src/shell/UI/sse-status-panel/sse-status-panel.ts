@@ -13,6 +13,13 @@ interface NodeInfo {
     is_new: boolean;
 }
 
+/** Escape HTML special characters to prevent XSS via innerHTML */
+function escapeHtml(text: string): string {
+    const div: HTMLDivElement = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
 /**
  * Server Activity Panel - horizontal bar at bottom of app.
  * Displays server events as horizontal cards, newest on right with autoscroll.
@@ -119,9 +126,9 @@ export class SseStatusPanel {
         });
 
         card.innerHTML = `
-            <span class="activity-icon">${icon}</span>
-            <span class="activity-node-title">${truncatedTitle}</span>
-            <span class="activity-time">${time}</span>
+            <span class="activity-icon">${escapeHtml(icon)}</span>
+            <span class="activity-node-title">${escapeHtml(truncatedTitle)}</span>
+            <span class="activity-time">${escapeHtml(time)}</span>
         `;
 
         // Click to navigate
@@ -164,7 +171,7 @@ export class SseStatusPanel {
         if (event.type !== 'workflow_complete') return '';
         const titles: string[] | undefined = event.data.node_titles as string[] | undefined;
         if (!titles || titles.length === 0) return '';
-        return `<span class="activity-node-titles">${titles.join(', ')}</span>`;
+        return `<span class="activity-node-titles">${escapeHtml(titles.join(', '))}</span>`;
     }
 
     private getEventIcon(type: string): string {
@@ -189,11 +196,11 @@ export class SseStatusPanel {
                 const phase: string = event.data.phase as string;
                 if (phase === 'placement' && event.data.text_chunk) {
                     const text: string = event.data.text_chunk as string;
-                    const first30: string = text.slice(0, 30);
-                    const rest: string = text.length > 30 ? `<span class="activity-text-rest">${text.slice(30)}</span>` : '';
-                    return `${phase}: ${first30}${rest} <span class="activity-processing-spinner">◌</span>`;
+                    const first30: string = escapeHtml(text.slice(0, 30));
+                    const rest: string = text.length > 30 ? `<span class="activity-text-rest">${escapeHtml(text.slice(30))}</span>` : '';
+                    return `${escapeHtml(phase)}: ${first30}${rest} <span class="activity-processing-spinner">◌</span>`;
                 }
-                return `${phase}`;
+                return `${escapeHtml(phase)}`;
             }
             case 'phase_complete':
                 return ""; // ignore phase_complete for now.
@@ -209,8 +216,8 @@ export class SseStatusPanel {
                 return 'Disconnected';
             case 'workflow_failed': {
                 const error: string = (event.data.error as string) || 'Unknown error';
-                const first50: string = error.slice(0, 35);
-                const rest: string = error.length > 35 ? `<span class="activity-text-rest">${error.slice(35)}</span>` : '';
+                const first50: string = escapeHtml(error.slice(0, 35));
+                const rest: string = error.length > 35 ? `<span class="activity-text-rest">${escapeHtml(error.slice(35))}</span>` : '';
                 return `${first50}${rest}`;
             }
             default:
